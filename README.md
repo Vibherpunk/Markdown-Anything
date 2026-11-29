@@ -1,0 +1,127 @@
+# Markdown-Anything
+
+**Making the entire web agent-native: navigable, interactive Markdown for AI agents.**
+
+Inspired by [HKUDS/CLI-Anything](https://github.com/HKUDS/CLI-Anything), **Markdown-Anything** turns any website into a deterministic, prompt-injection-safe **Interactive Markdown Document Format (`IMDF v1.0`)** with clickable links (`@a1..@aN`), pagination (`@next`), typed forms (`@f1..@fM`), stateful navigation, a site-harness hub (`md-hub`), and an optional FastAPI HTTP gateway.
+
+---
+
+## Key Features
+
+- **IMDF v1.0 (`docs/SPEC.md`):**
+  - Trusted YAML frontmatter (`format: imdf/1.0`, `url`, `title`, `tier`, `harness`, `status`, `fetched_at`, `content_hash`, `action_count`, `warnings`).
+  - Hash-tagged prompt-injection trust boundaries (`<!-- BEGIN UNTRUSTED WEB CONTENT (sha256:...) -->` / `<!-- END UNTRUSTED WEB CONTENT (sha256:...) -->`), zero-width/bidi stripping, hidden CSS/ARIA & boilerplate removal, and spoofed boundary redaction.
+  - Deterministic inline + tabular action affordances (`@a1..@aN`, `@next`, `@f1..@fM`) and `--json` output across all commands.
+- **3-Tier Resolution Engine (`docs/ARCHITECTURE.md`):**
+  - **Tier 1 — Native:** Sends `Accept: text/markdown, text/plain;q=0.8, text/html;q=0.7` and natively ingests `text/markdown`, `/llms.txt`, and `/webagents.md`.
+  - **Tier 2 — Site Harnesses:** Built-in structured harnesses for `github`, `hackernews`, `wikipedia`, and `search` (DuckDuckGo with `/l/?uddg=` redirect unwrapping), with automatic fallback to Tier 3 on API error or rate limit.
+  - **Tier 3 — Generic HTML-to-IMDF:** Zero-dependency pure-Python `html.parser` converter supporting headings, lists, code blocks, blockquotes, tables, images, links, pagination hints, and forms, plus optional Playwright JS rendering (`--render-js`).
+- **Agent-Readiness Discovery (`md-anything discover <url>`):** Probes `Accept: text/markdown`, `/llms.txt`, `/webagents.md`, and `HarnessRegistry`.
+- **Stateful Navigation, CLI & REPL:** Persistent JSON session history (`open`, `click`, `submit`, `actions`, `back`, `forward`, `search`, `repl`).
+- **Markdown-Hub (`md-hub`):** Browse, search, inspect, and scaffold new `<site>/site-harness/` bundles.
+- **Optional FastAPI Gateway (`md-anything serve`):** HTTP API for `/health`, `/harnesses`, `/md`, `/discover`, and `/session/{open,click,submit}`.
+
+---
+
+## Installation
+
+Core installation has **zero required third-party dependencies** (Python 3.10+ stdlib only):
+
+```bash
+pip install -e .
+```
+
+Optional extras:
+
+```bash
+# Optional FastAPI HTTP gateway
+pip install -e ".[server]"
+
+# Optional Playwright JS rendering (--render-js)
+pip install -e ".[js]"
+playwright install chromium
+```
+
+---
+
+## Quick Start
+
+### CLI & Stateful Navigation
+
+```bash
+# Open a URL (auto-selects Tier 1 -> Tier 2 -> Tier 3)
+md-anything open https://github.com/Vibherpunk/Markdown-Anything
+
+# Inspect clickable actions and forms
+md-anything actions
+
+# Click a link or pagination affordance
+md-anything click @a1
+
+# Submit a form with required-field validation
+md-anything submit @f1 q="agent markdown"
+
+# Navigate history
+md-anything back
+md-anything forward
+
+# Web, GitHub, or Wikipedia search
+md-anything search "IMDF markdown"
+md-anything search "markdown" --site wikipedia
+
+# Probe agent readiness of any site
+md-anything discover https://example.com --json
+
+# Launch the stateful interactive REPL
+md-anything repl
+```
+
+### Markdown-Hub (`md-hub`)
+
+```bash
+md-hub list
+md-hub search github
+md-hub info hackernews --json
+md-hub scaffold docs.python.org --out ./harnesses
+```
+
+### Optional FastAPI HTTP Gateway
+
+```bash
+md-anything serve --host 127.0.0.1 --port 8000
+```
+
+Endpoints:
+- `GET /health`
+- `GET /harnesses`
+- `GET /md?url=...&tier=auto&format=markdown|json`
+- `GET /discover?url=...`
+- `POST /session/open`
+- `POST /session/click`
+- `POST /session/submit`
+
+---
+
+## Agent Skills
+
+Pre-built agent skill guides live under [`skills/`](skills/):
+
+- [`skills/markdown-anything/SKILL.md`](skills/markdown-anything/SKILL.md)
+- [`skills/md-hub/SKILL.md`](skills/md-hub/SKILL.md)
+- [`skills/github/SKILL.md`](skills/github/SKILL.md)
+- [`skills/hackernews/SKILL.md`](skills/hackernews/SKILL.md)
+- [`skills/wikipedia/SKILL.md`](skills/wikipedia/SKILL.md)
+
+---
+
+## Running Tests
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+---
+
+## License
+
+MIT License — see [LICENSE](LICENSE) for details.

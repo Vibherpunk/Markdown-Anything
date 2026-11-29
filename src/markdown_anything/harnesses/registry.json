@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "harnesses": [
+    {
+      "name": "github",
+      "version": "1.0.0",
+      "description": "GitHub repositories, READMEs, issues, issue threads, pull requests, and repository search.",
+      "domains": ["github.com", "www.github.com"],
+      "capabilities": ["repo", "readme", "issues", "issue-thread", "pulls", "search"],
+      "skill_path": "skills/github/SKILL.md",
+      "module": "markdown_anything.harnesses.github:GitHubHarness"
+    },
+    {
+      "name": "hackernews",
+      "version": "1.0.0",
+      "description": "Hacker News feeds (top, new, best, ask, show, jobs) and nested comment threads.",
+      "domains": ["news.ycombinator.com"],
+      "capabilities": ["feed", "pagination", "comments", "nested-threads"],
+      "skill_path": "skills/hackernews/SKILL.md",
+      "module": "markdown_anything.harnesses.hackernews:HackerNewsHarness"
+    },
+    {
+      "name": "wikipedia",
+      "version": "1.0.0",
+      "description": "Wikipedia articles with clean Markdown headings and full-text article search.",
+      "domains": ["*.wikipedia.org"],
+      "capabilities": ["article", "headings", "search"],
+      "skill_path": "skills/wikipedia/SKILL.md",
+      "module": "markdown_anything.harnesses.wikipedia:WikipediaHarness"
+    },
+    {
+      "name": "search",
+      "version": "1.0.0",
+      "description": "DuckDuckGo web search with numbered results and /l/?uddg= redirect unwrapping.",
+      "domains": ["duckduckgo.com", "www.duckduckgo.com", "html.duckduckgo.com", "lite.duckduckgo.com"],
+      "capabilities": ["web-search", "redirect-unwrapping"],
+      "skill_path": "skills/markdown-anything/SKILL.md",
+      "module": "markdown_anything.harnesses.search:SearchHarness"
+    }
+  ]
+}
