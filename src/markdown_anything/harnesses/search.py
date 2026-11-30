@@ -152,25 +152,120 @@ class SearchHarness(SiteHarness):
         parser.close()
 
         warnings: List[str] = []
-        if resp.status == 202 and not parser.results:
-            warnings.append(
-                "DuckDuckGo returned HTTP 202 (anti-bot challenge) instead of search results. "
-                "Set SEARXNG_URL or BRAVE_API_KEY for reliable open-web search, or use --site github / --site wikipedia."
-            )
+        results = list(parser.results)
+        provider_label = ""
+
+        if resp.status == 202 and not results:
+            results = self._fallback_keyless_apis(query, http_client)
+            if results:
+                provider_label = "Keyless Fallback: DDG API + HN + Wikipedia"
+                warnings.append(
+                    "DuckDuckGo HTML returned HTTP 202 (anti-bot challenge); "
+                    "automatically fell back to keyless official APIs (DDG Instant Answer, HN Algolia, Wikipedia)."
+                )
+            else:
+                warnings.append(
+                    "DuckDuckGo HTML returned HTTP 202 (anti-bot challenge) and keyless API fallback returned no hits. "
+                    "Set SEARXNG_URL or BRAVE_API_KEY for full open-web search."
+                )
 
         return self._build_results_doc(
             url=url,
             query=query,
-            results=parser.results,
-            status=resp.status,
+            results=results,
+            status=200 if results else resp.status,
             warnings=warnings,
-            empty_message=(
-                "_DuckDuckGo returned an anti-bot challenge (HTTP 202). "
-                "Set `SEARXNG_URL` or `BRAVE_API_KEY`, or search with `--site github` / `--site wikipedia`._"
-                if resp.status == 202
-                else "_No search results found._"
-            ),
+            provider_label=provider_label,
+            empty_message="_No search results found._",
         )
+
+    def _fallback_keyless_apis(
+        self, query: str, http_client: HttpClient
+    ) -> List[Dict[str, str]]:
+        """Query official, keyless public JSON APIs when DuckDuckGo HTML is bot-gated."""
+        results: List[Dict[str, str]] = []
+        seen_urls: set[str] = set()
+        encoded = urllib.parse.quote_plus(query)
+
+        def _add(title: str, target_url: str, snippet: str) -> None:
+            clean_url = target_url.strip()
+            if not clean_url or clean_url in seen_urls:
+                return
+            seen_urls.add(clean_url)
+            results.append(
+                {
+                    "title": sanitize_inline_label(title) or clean_url,
+                    "url": clean_url,
+                    "snippet": sanitize_inline_label(snippet, max_len=280),
+                }
+            )
+
+        # 1. DuckDuckGo Official Instant Answer JSON API
+        try:
+            ddg_resp = http_client.get(
+                f"https://api.duckduckgo.com/?q={encoded}&format=json&no_html=1&skip_disambig=1",
+                headers={"Accept": "application/json"},
+            )
+            if ddg_resp.status == 200 and ddg_resp.text:
+                data = ddg_resp.json()
+                if data.get("AbstractURL"):
+                    _add(
+                        data.get("Heading") or query,
+                        data["AbstractURL"],
+                        data.get("AbstractText") or "",
+                    )
+                for item in data.get("Results") or []:
+                    if isinstance(item, dict) and item.get("FirstURL"):
+                        _add(item.get("Text") or item["FirstURL"], item["FirstURL"], "")
+                for topic in (data.get("RelatedTopics") or [])[:5]:
+                    if isinstance(topic, dict) and topic.get("FirstURL"):
+                        _add(topic.get("Text") or topic["FirstURL"], topic["FirstURL"], "")
+        except Exception:
+            pass
+
+        # 2. Hacker News Algolia Public Search API
+        try:
+            hn_resp = http_client.get(
+                f"https://hn.algolia.com/api/v1/search?query={encoded}&tags=story&hitsPerPage=6",
+                headers={"Accept": "application/json"},
+            )
+            if hn_resp.status == 200 and hn_resp.text:
+                hn_data = hn_resp.json()
+                for hit in hn_data.get("hits") or []:
+                    title = hit.get("title") or ""
+                    target = hit.get("url") or (
+                        f"https://news.ycombinator.com/item?id={hit['objectID']}"
+                        if hit.get("objectID")
+                        else ""
+                    )
+                    points = hit.get("points") or 0
+                    comments = hit.get("num_comments") or 0
+                    if title and target:
+                        _add(title, target, f"HN: {points} points, {comments} comments")
+        except Exception:
+            pass
+
+        # 3. Wikipedia Public Search API
+        try:
+            wiki_resp = http_client.get(
+                f"https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={encoded}&srlimit=4&format=json",
+                headers={"Accept": "application/json"},
+            )
+            if wiki_resp.status == 200 and wiki_resp.text:
+                wiki_data = wiki_resp.json()
+                for item in ((wiki_data.get("query") or {}).get("search")) or []:
+                    title = item.get("title") or ""
+                    if title:
+                        slug = urllib.parse.quote(title.replace(" ", "_"))
+                        _add(
+                            f"{title} — Wikipedia",
+                            f"https://en.wikipedia.org/wiki/{slug}",
+                            item.get("snippet") or "",
+                        )
+        except Exception:
+            pass
+
+        return results[:15]
 
     def _resolve_searxng(
         self, url: str, query: str, searxng_url: str, http_client: HttpClient

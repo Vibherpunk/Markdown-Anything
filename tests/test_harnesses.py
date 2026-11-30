@@ -307,7 +307,7 @@ class TestSearchHarness(unittest.TestCase):
         self.assertIn("2. [Markdown-Anything Repo](@a2)", doc.body)
         self.assertIsNotNone(doc.get_form("@f1"))
 
-    def test_duckduckgo_http_202_emits_warning(self) -> None:
+    def test_duckduckgo_http_202_falls_back_to_keyless_apis(self) -> None:
         import os
         from unittest.mock import patch
 
@@ -318,11 +318,46 @@ class TestSearchHarness(unittest.TestCase):
             "<html><body>Challenge</body></html>",
             status=202,
         )
+        client.add_json(
+            "https://api.duckduckgo.com/?q=bot+gate&format=json&no_html=1&skip_disambig=1",
+            {
+                "Heading": "Bot Gate",
+                "AbstractURL": "https://example.com/bot-gate",
+                "AbstractText": "Instant answer summary.",
+            },
+        )
+        client.add_json(
+            "https://hn.algolia.com/api/v1/search?query=bot+gate&tags=story&hitsPerPage=6",
+            {
+                "hits": [
+                    {
+                        "objectID": "999",
+                        "title": "HN Story on Bot Gates",
+                        "url": "https://blog.example.com/hn-story",
+                        "points": 120,
+                        "num_comments": 45,
+                    }
+                ]
+            },
+        )
+        client.add_json(
+            "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=bot+gate&srlimit=4&format=json",
+            {
+                "query": {
+                    "search": [
+                        {"title": "CAPTCHA", "snippet": "Challenge-response test."}
+                    ]
+                }
+            },
+        )
         with patch.dict(os.environ, {"SEARXNG_URL": "", "BRAVE_API_KEY": ""}, clear=False):
             doc = harness.resolve("https://duckduckgo.com/?q=bot+gate", client)
-        self.assertEqual(doc.status, 202)
+        self.assertEqual(doc.status, 200)
         self.assertTrue(any("HTTP 202" in w for w in doc.warnings))
-        self.assertIn("anti-bot challenge", doc.body)
+        self.assertEqual(len(doc.actions), 3)
+        self.assertEqual(doc.actions[0].url, "https://example.com/bot-gate")
+        self.assertEqual(doc.actions[1].url, "https://blog.example.com/hn-story")
+        self.assertEqual(doc.actions[2].url, "https://en.wikipedia.org/wiki/CAPTCHA")
 
     def test_searxng_and_brave_backends(self) -> None:
         import os
