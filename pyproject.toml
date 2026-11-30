@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "markdown-anything"
 version = "0.1.0"
-description = "Making the entire web agent-native: navigable, interactive Markdown for AI agents"
+description = "It makes the open web AI-native: navigable, prompt-injection-safe Markdown & MCP browser for AI agents (no browser, no API keys, no Docker)"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

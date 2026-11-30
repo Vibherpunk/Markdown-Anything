@@ -1,8 +1,8 @@
 # Markdown-Anything
 
-**Making the entire web agent-native: navigable, interactive Markdown for AI agents.**
+**It makes the open web AI-native. No browser needed. No API keys. No Docker.**
 
-Inspired by [HKUDS/CLI-Anything](https://github.com/HKUDS/CLI-Anything), **Markdown-Anything** turns any website into a deterministic, prompt-injection-safe **Interactive Markdown Document Format (`IMDF v1.0`)** with clickable links (`@a1..@aN`), pagination (`@next`), typed forms (`@f1..@fM`), stateful navigation, a site-harness hub (`md-hub`), and an optional FastAPI HTTP gateway.
+Navigable, interactive, prompt-injection-safe Markdown (`IMDF v1.0`) for AI agents — with clickable links (`@a1..@aN`), pagination (`@next`), typed forms (`@f1..@fM`), stateful navigation, a site-harness hub (`md-hub`), and a zero-dependency MCP server (`md-anything mcp`). Inspired by [HKUDS/CLI-Anything](https://github.com/HKUDS/CLI-Anything).
 
 ---
 
