@@ -164,6 +164,44 @@ class TestGenericHTMLResolver(unittest.TestCase):
         self.assertEqual(by_name["token"].field_type, "hidden")
         self.assertEqual(by_name["token"].default, "xyz")
 
+    def test_strips_nav_footer_and_cdn_image_bloat_and_supports_compact(self) -> None:
+        html = """<!doctype html>
+        <html>
+          <head><title>Store Product</title></head>
+          <body>
+            <nav><a href="/cart">Cart</a><a href="/login">Login</a></nav>
+            <main>
+              <h1>SenseCAP Watcher</h1>
+              <img src="data:image/png;base64,AAAA" alt="Inline">
+              <img src="/icons/spacer.png" alt="">
+              <img src="https://files.cdn.example.com/media/catalog/product/watcher.png?width=1200&quality=90&format=webp" alt="Watcher Photo">
+              <p>See <a href="/specs">Full Specs</a>.</p>
+              <form action="/buy" method="POST"><input name="qty" required></form>
+            </main>
+            <footer><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+          </body>
+        </html>
+        """
+        doc = html_to_imdf(html, "https://store.example.com/watcher")
+
+        # Nav and footer links stripped because <main> exists
+        self.assertNotIn("Cart", doc.body)
+        self.assertNotIn("Privacy", doc.body)
+        self.assertEqual(len(doc.actions), 1)
+        self.assertEqual(doc.actions[0].url, "https://store.example.com/specs")
+
+        # Decorative / data-URI images dropped; long CDN URL collapsed
+        self.assertNotIn("data:image", doc.body)
+        self.assertNotIn("spacer.png", doc.body)
+        self.assertNotIn("quality=90", doc.body)
+        self.assertIn("[Image: Watcher Photo]", doc.body)
+
+        # Compact mode omits bottom Actions table but keeps inline @a1 and Forms table
+        compact_md = doc.to_markdown(compact=True)
+        self.assertIn("[Full Specs](@a1)", compact_md)
+        self.assertNotIn("## Actions", compact_md)
+        self.assertIn("## Forms", compact_md)
+
 
 if __name__ == "__main__":
     unittest.main()

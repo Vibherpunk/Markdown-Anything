@@ -228,10 +228,10 @@ def get_anthropic_tools() -> List[Dict[str, Any]]:
     ]
 
 
-def _format_doc(doc: IMDFDocument, fmt: str = "markdown") -> str:
+def _format_doc(doc: IMDFDocument, fmt: str = "markdown", *, compact: bool = True) -> str:
     if fmt.lower() == "json":
         return json.dumps(doc.to_dict(), indent=2)
-    return doc.to_markdown()
+    return doc.to_markdown(compact=compact)
 
 
 class ToolDispatcher:
@@ -256,6 +256,7 @@ class ToolDispatcher:
         """Dispatch a tool call by *name* and return its string output."""
         args = dict(arguments or {})
         fmt = str(args.get("format", "markdown"))
+        compact = bool(args.get("compact", True))
 
         if name == "open_url":
             url = str(args.get("url", "")).strip()
@@ -266,7 +267,7 @@ class ToolDispatcher:
                 tier=str(args.get("tier", "auto")),
                 render_js=bool(args.get("render_js", False)),
             )
-            return _format_doc(doc, fmt)
+            return _format_doc(doc, fmt, compact=compact)
 
         if name == "click_action":
             action_id = str(args.get("action_id", "")).strip()
@@ -276,7 +277,7 @@ class ToolDispatcher:
                 action_id,
                 render_js=bool(args.get("render_js", False)),
             )
-            return _format_doc(doc, fmt)
+            return _format_doc(doc, fmt, compact=compact)
 
         if name == "submit_form":
             form_id = str(args.get("form_id", "")).strip()
@@ -289,23 +290,23 @@ class ToolDispatcher:
                 values,
                 render_js=bool(args.get("render_js", False)),
             )
-            return _format_doc(doc, fmt)
+            return _format_doc(doc, fmt, compact=compact)
 
         if name == "list_actions":
             return json.dumps(self.session.list_actions(), indent=2)
 
         if name == "go_back":
-            return _format_doc(self.session.back(), fmt)
+            return _format_doc(self.session.back(), fmt, compact=compact)
 
         if name == "go_forward":
-            return _format_doc(self.session.forward(), fmt)
+            return _format_doc(self.session.forward(), fmt, compact=compact)
 
         if name == "search_web":
             query = str(args.get("query", "")).strip()
             if not query:
                 raise ValueError("Missing required parameter: 'query'.")
             doc = self.session.search(query, site=str(args.get("site", "duckduckgo")))
-            return _format_doc(doc, fmt)
+            return _format_doc(doc, fmt, compact=compact)
 
         if name == "discover_url":
             url = str(args.get("url", "")).strip()

@@ -213,9 +213,9 @@ class IMDFDocument:
         lines.append("---")
         return "\n".join(lines)
 
-    def render_actions_section(self) -> str:
+    def render_actions_section(self, *, include_links: bool = True) -> str:
         parts: List[str] = []
-        if self.actions:
+        if include_links and self.actions:
             parts.append("## Actions")
             parts.append("")
             parts.append("| ID | Kind | Label | Target |")
@@ -251,7 +251,7 @@ class IMDFDocument:
                 )
         return "\n".join(parts)
 
-    def to_markdown(self) -> str:
+    def to_markdown(self, *, compact: bool = False) -> str:
         begin = f"<!-- BEGIN UNTRUSTED WEB CONTENT (sha256:{self.content_hash}) -->"
         end = f"<!-- END UNTRUSTED WEB CONTENT (sha256:{self.content_hash}) -->"
         sections = [
@@ -261,7 +261,7 @@ class IMDFDocument:
             self.body,
             end,
         ]
-        actions_md = self.render_actions_section()
+        actions_md = self.render_actions_section(include_links=not compact)
         if actions_md:
             sections.extend(["", actions_md])
         return "\n".join(sections).rstrip() + "\n"

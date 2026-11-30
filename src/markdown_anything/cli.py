@@ -24,11 +24,11 @@ def _emit_json(payload: Any) -> None:
     print(json.dumps(payload, indent=2))
 
 
-def _emit_doc(doc: IMDFDocument, *, as_json: bool) -> None:
+def _emit_doc(doc: IMDFDocument, *, as_json: bool, compact: bool = False) -> None:
     if as_json:
         _emit_json(doc.to_dict())
     else:
-        print(doc.to_markdown(), end="")
+        print(doc.to_markdown(compact=compact), end="")
 
 
 def _parse_kv_pairs(pairs: List[str]) -> Dict[str, str]:
@@ -198,6 +198,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit machine-readable JSON output.",
     )
     parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="Omit redundant bottom Actions link table (inline @aN handles remain).",
+    )
+    parser.add_argument(
         "--session",
         default=os.environ.get("MD_ANYTHING_SESSION", DEFAULT_SESSION_FILE),
         help=f"Path to persistent session state JSON file (default: {DEFAULT_SESSION_FILE}).",
@@ -360,21 +365,23 @@ def main(
     session_path = Path(args.session) if args.session else None
     session = BrowserSession(engine=resolved_engine, state_path=session_path)
 
+    compact = bool(getattr(args, "compact", False))
+
     try:
         if args.command == "open":
             doc = session.open(args.url, tier=args.tier, render_js=args.render_js)
-            _emit_doc(doc, as_json=as_json)
+            _emit_doc(doc, as_json=as_json, compact=compact)
             return 0
 
         if args.command == "click":
             doc = session.click(args.action_id, render_js=args.render_js)
-            _emit_doc(doc, as_json=as_json)
+            _emit_doc(doc, as_json=as_json, compact=compact)
             return 0
 
         if args.command == "submit":
             values = _parse_kv_pairs(args.fields)
             doc = session.submit(args.form_id, values, render_js=args.render_js)
-            _emit_doc(doc, as_json=as_json)
+            _emit_doc(doc, as_json=as_json, compact=compact)
             return 0
 
         if args.command == "actions":
@@ -390,18 +397,18 @@ def main(
 
         if args.command == "back":
             doc = session.back()
-            _emit_doc(doc, as_json=as_json)
+            _emit_doc(doc, as_json=as_json, compact=compact)
             return 0
 
         if args.command == "forward":
             doc = session.forward()
-            _emit_doc(doc, as_json=as_json)
+            _emit_doc(doc, as_json=as_json, compact=compact)
             return 0
 
         if args.command == "search":
             query = " ".join(args.query)
             doc = session.search(query, site=args.site)
-            _emit_doc(doc, as_json=as_json)
+            _emit_doc(doc, as_json=as_json, compact=compact)
             return 0
 
         if args.command == "discover":

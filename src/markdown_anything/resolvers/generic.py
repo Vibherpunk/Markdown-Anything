@@ -51,12 +51,18 @@ def _detect_pagination_kind(label: str, attrs: Dict[str, Optional[str]]) -> Opti
     return None
 
 
+_CHROME_TAGS = frozenset({"nav", "footer", "aside"})
+_CHROME_ROLES = frozenset({"navigation", "contentinfo", "banner"})
+_HAS_MAIN_CONTENT_RE = re.compile(r"<(?:main|article)\b", re.IGNORECASE)
+
+
 class _HTMLToIMDFParser(HTMLParser):
     """Stateful pure-Python HTML parser producing IMDF body, actions, and forms."""
 
-    def __init__(self, base_url: str) -> None:
+    def __init__(self, base_url: str, *, strip_chrome: bool = False) -> None:
         super().__init__(convert_charrefs=True)
         self.base_url = base_url
+        self.strip_chrome = strip_chrome
 
         self.title_parts: List[str] = []
         self._in_title = False
@@ -197,6 +203,14 @@ class _HTMLToIMDFParser(HTMLParser):
                 self._skip_depth = 1
             return
 
+        if self.strip_chrome and (
+            tag_l in _CHROME_TAGS
+            or (attrs.get("role") or "").strip().lower() in _CHROME_ROLES
+        ):
+            if tag_l not in _VOID_TAGS:
+                self._skip_depth = 1
+            return
+
         if tag_l in {"h1", "h2", "h3", "h4", "h5", "h6"}:
             level = int(tag_l[1])
             self._ensure_blank_line()
@@ -254,8 +268,12 @@ class _HTMLToIMDFParser(HTMLParser):
         elif tag_l == "img":
             src = (attrs.get("src") or "").strip()
             alt = sanitize_inline_label(attrs.get("alt") or "")
-            if src:
-                resolved_src = urllib.parse.urljoin(self.base_url, src)
+            if not src or src.lower().startswith("data:") or not alt:
+                return
+            resolved_src = urllib.parse.urljoin(self.base_url, src)
+            if len(resolved_src) > 80 or "?" in resolved_src:
+                self._emit(f"[Image: {alt}]")
+            else:
                 self._emit(f"![{alt}]({resolved_src})")
         elif tag_l == "table":
             self._ensure_blank_line()
@@ -524,8 +542,10 @@ def html_to_imdf(
     warnings: Optional[List[str]] = None,
 ) -> IMDFDocument:
     """Convert raw HTML text into an ``IMDFDocument`` (Tier 3 generic)."""
-    parser = _HTMLToIMDFParser(base_url=url)
-    parser.feed(html_text or "")
+    raw_html = html_text or ""
+    strip_chrome = bool(_HAS_MAIN_CONTENT_RE.search(raw_html))
+    parser = _HTMLToIMDFParser(base_url=url, strip_chrome=strip_chrome)
+    parser.feed(raw_html)
     parser.close()
 
     title = parser.get_title() or url
