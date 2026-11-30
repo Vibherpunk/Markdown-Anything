@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import html
 import os
+import re
 import urllib.parse
 from html.parser import HTMLParser
 from typing import Dict, List, Optional, Tuple
@@ -257,10 +259,11 @@ class SearchHarness(SiteHarness):
                     title = item.get("title") or ""
                     if title:
                         slug = urllib.parse.quote(title.replace(" ", "_"))
+                        raw_snip = re.sub(r"<[^>]+>", "", item.get("snippet") or "")
                         _add(
                             f"{title} — Wikipedia",
                             f"https://en.wikipedia.org/wiki/{slug}",
-                            item.get("snippet") or "",
+                            html.unescape(raw_snip),
                         )
         except Exception:
             pass
