@@ -46,16 +46,36 @@ md-anything open https://news.ycombinator.com | wc -c
 
 ## Installation
 
-Core installation has **zero required third-party dependencies** (Python 3.10+ stdlib only):
+Core installation has **zero required third-party dependencies** (Python 3.10+ stdlib only).
+
+### Option A: Global Install with `pipx` (Recommended)
+
+Works cleanly on macOS and Linux without modifying system Python:
 
 ```bash
+pipx install git+https://github.com/Vibherpunk/Markdown-Anything.git
+```
+
+To upgrade later:
+
+```bash
+pipx install --force git+https://github.com/Vibherpunk/Markdown-Anything.git
+```
+
+### Option B: Install from Source (Virtual Environment)
+
+```bash
+git clone https://github.com/Vibherpunk/Markdown-Anything.git
+cd Markdown-Anything
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -e .
 ```
 
-Optional extras:
+### Optional Extras
 
 ```bash
-# Optional FastAPI HTTP gateway
+# Optional FastAPI HTTP gateway (md-anything serve)
 pip install -e ".[server]"
 
 # Optional Playwright JS rendering (--render-js)
@@ -106,19 +126,34 @@ md-hub info hackernews --json
 md-hub scaffold docs.python.org --out ./harnesses
 ```
 
-### Native MCP Server (Claude Desktop, Cursor, Windsurf, Copilot)
+### Native MCP Server (Claude Desktop, Cursor, Windsurf, Claude Code)
 
-Zero-dependency JSON-RPC 2.0 MCP server over stdio exposing `open_url`, `click_action`, `submit_form`, `list_actions`, `go_back`, `go_forward`, `search_web`, and `discover_url`:
+Zero-dependency JSON-RPC 2.0 MCP server over stdio exposing `open_url`, `click_action`, `submit_form`, `list_actions`, `go_back`, `go_forward`, `search_web`, and `discover_url`.
+
+1. Find your installed `md-anything` path:
+   ```bash
+   which md-anything
+   ```
+2. Add it to your AI client's MCP config file (replace `/path/to/md-anything` with the output of `which md-anything`):
+   - **Claude Desktop (macOS):** `~/Library/Application Support/Claude/claude_desktop_config.json`
+   - **Cursor:** `~/.cursor/mcp.json`
+   - **Claude Code (one-liner):** `claude mcp add markdown-anything $(which md-anything) mcp`
 
 ```json
 {
   "mcpServers": {
     "markdown-anything": {
-      "command": "md-anything",
+      "command": "/path/to/md-anything",
       "args": ["mcp"]
     }
   }
 }
+```
+
+3. Restart your AI app (it launches `md-anything mcp` automatically in the background). To verify the server directly in a terminal:
+
+```bash
+printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n' | md-anything mcp
 ```
 
 ### Native LLM Tool Schemas (OpenAI & Anthropic)
