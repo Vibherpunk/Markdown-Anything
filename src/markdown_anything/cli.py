@@ -285,6 +285,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1).")
     p_serve.add_argument("--port", type=int, default=8000, help="Bind port (default: 8000).")
 
+    # mcp
+    p_mcp = sub.add_parser(
+        "mcp",
+        help="Start the zero-dependency MCP stdio server for Claude Desktop, Cursor, Windsurf, etc.",
+    )
+    p_mcp.add_argument(
+        "--persist-session",
+        action="store_true",
+        help="Persist MCP browser session history to the --session JSON file.",
+    )
+
     # repl
     p_repl = sub.add_parser("repl", help="Start a stateful interactive REPL.")
     p_repl.add_argument("--json", action="store_true", dest="cmd_json", help="JSON output.")
@@ -331,6 +342,18 @@ def main(
         except Exception as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
+        return 0
+
+    if args.command == "mcp":
+        from .mcp_server import run_mcp_server
+
+        resolved_engine = engine or ResolutionEngine()
+        mcp_session = BrowserSession(
+            engine=resolved_engine,
+            state_path=Path(args.session) if args.persist_session and args.session else None,
+            auto_save=bool(args.persist_session),
+        )
+        run_mcp_server(session=mcp_session, engine=resolved_engine)
         return 0
 
     resolved_engine = engine or ResolutionEngine()

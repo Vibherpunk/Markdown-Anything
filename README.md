@@ -106,6 +106,35 @@ md-hub info hackernews --json
 md-hub scaffold docs.python.org --out ./harnesses
 ```
 
+### Native MCP Server (Claude Desktop, Cursor, Windsurf, Copilot)
+
+Zero-dependency JSON-RPC 2.0 MCP server over stdio exposing `open_url`, `click_action`, `submit_form`, `list_actions`, `go_back`, `go_forward`, `search_web`, and `discover_url`:
+
+```json
+{
+  "mcpServers": {
+    "markdown-anything": {
+      "command": "md-anything",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+### Native LLM Tool Schemas (OpenAI & Anthropic)
+
+Drop **Markdown-Anything** directly into any Python agent loop without a terminal:
+
+```python
+from markdown_anything import ToolDispatcher, get_openai_tools, get_anthropic_tools
+
+tools = get_openai_tools()      # or get_anthropic_tools()
+dispatcher = ToolDispatcher()
+
+# When your model emits a tool call:
+result = dispatcher.call("open_url", {"url": "https://news.ycombinator.com"})
+```
+
 ### Optional FastAPI HTTP Gateway
 
 ```bash
