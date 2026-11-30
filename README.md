@@ -6,6 +6,27 @@ Inspired by [HKUDS/CLI-Anything](https://github.com/HKUDS/CLI-Anything), **Markd
 
 ---
 
+## Side-by-Side: Raw HTML vs. IMDF v1.0
+
+Even on **Hacker News** — already one of the lightest HTML pages on the web — `md-anything` cuts payload size by **80.5% (5.1× smaller)** while adding hash-tagged prompt-injection boundaries and 31 deterministic clickable actions (`@a1..@a30`, `@next`):
+
+```bash
+curl -sL https://news.ycombinator.com | wc -c
+# 32,618 bytes (raw HTML tables & boilerplate)
+
+md-anything open https://news.ycombinator.com | wc -c
+#  6,374 bytes (IMDF v1.0 Markdown + YAML frontmatter + 31 actions)
+```
+
+| Metric | Raw HTML (`curl`) | `md-anything` (IMDF v1.0) |
+| --- | --- | --- |
+| **Payload size (HN front page)** | 32,618 bytes | **6,374 bytes (-80.5%)** |
+| **Prompt-injection trust boundary** | None | SHA-256 hash-tagged wrapper |
+| **Navigation affordances** | Raw DOM / `<a href>` scraping | Deterministic `@a1..@aN`, `@next`, `@f1..@fM` |
+| **Structured JSON mode** | Manual HTML parsing | Built-in `--json` (`body`, `actions`, `forms`, `warnings`) |
+
+---
+
 ## Key Features
 
 - **IMDF v1.0 (`docs/SPEC.md`):**
