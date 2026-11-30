@@ -307,6 +307,74 @@ class TestSearchHarness(unittest.TestCase):
         self.assertIn("2. [Markdown-Anything Repo](@a2)", doc.body)
         self.assertIsNotNone(doc.get_form("@f1"))
 
+    def test_duckduckgo_http_202_emits_warning(self) -> None:
+        import os
+        from unittest.mock import patch
+
+        harness = SearchHarness()
+        client = FakeHttpClient()
+        client.add_html(
+            "https://html.duckduckgo.com/html/?q=bot+gate",
+            "<html><body>Challenge</body></html>",
+            status=202,
+        )
+        with patch.dict(os.environ, {"SEARXNG_URL": "", "BRAVE_API_KEY": ""}, clear=False):
+            doc = harness.resolve("https://duckduckgo.com/?q=bot+gate", client)
+        self.assertEqual(doc.status, 202)
+        self.assertTrue(any("HTTP 202" in w for w in doc.warnings))
+        self.assertIn("anti-bot challenge", doc.body)
+
+    def test_searxng_and_brave_backends(self) -> None:
+        import os
+        from unittest.mock import patch
+
+        harness = SearchHarness()
+        client = FakeHttpClient()
+        client.add_json(
+            "http://localhost:8888/search?q=imdf&format=json",
+            {
+                "results": [
+                    {
+                        "title": "IMDF Spec",
+                        "url": "https://example.com/imdf",
+                        "content": "SearXNG snippet",
+                    }
+                ]
+            },
+        )
+        with patch.dict(
+            os.environ,
+            {"SEARXNG_URL": "http://localhost:8888", "BRAVE_API_KEY": ""},
+            clear=False,
+        ):
+            sdoc = harness.resolve("https://duckduckgo.com/?q=imdf", client)
+        self.assertIn("SearXNG", sdoc.body)
+        self.assertEqual(sdoc.actions[0].url, "https://example.com/imdf")
+
+        client.add_json(
+            "https://api.search.brave.com/res/v1/web/search?q=imdf&count=15",
+            {
+                "web": {
+                    "results": [
+                        {
+                            "title": "Brave Hit",
+                            "url": "https://example.com/brave",
+                            "description": "Brave snippet",
+                        }
+                    ]
+                }
+            },
+        )
+        with patch.dict(
+            os.environ,
+            {"SEARXNG_URL": "", "BRAVE_API_KEY": "test-brave-key"},
+            clear=False,
+        ):
+            bdoc = harness.resolve("https://duckduckgo.com/?q=imdf", client)
+        self.assertIn("Brave Search", bdoc.body)
+        self.assertEqual(bdoc.actions[0].url, "https://example.com/brave")
+        self.assertEqual(client.requests[-1]["headers"]["X-Subscription-Token"], "test-brave-key")
+
 
 if __name__ == "__main__":
     unittest.main()

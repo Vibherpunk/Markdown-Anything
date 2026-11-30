@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import urllib.parse
 from html.parser import HTMLParser
 from typing import Dict, List, Optional, Tuple
@@ -122,6 +123,14 @@ class SearchHarness(SiteHarness):
                 forms=[self._search_form()],
             )
 
+        searxng_url = (os.environ.get("SEARXNG_URL") or "").strip()
+        if searxng_url:
+            return self._resolve_searxng(url, query, searxng_url, http_client)
+
+        brave_key = (os.environ.get("BRAVE_API_KEY") or "").strip()
+        if brave_key:
+            return self._resolve_brave(url, query, brave_key, http_client)
+
         target_url = (
             f"https://html.duckduckgo.com/html/?q={urllib.parse.quote_plus(query)}"
         )
@@ -142,10 +151,124 @@ class SearchHarness(SiteHarness):
         parser.feed(resp.text or "")
         parser.close()
 
-        actions: List[Action] = []
-        lines = [f"# Search Results: `{query}`", ""]
+        warnings: List[str] = []
+        if resp.status == 202 and not parser.results:
+            warnings.append(
+                "DuckDuckGo returned HTTP 202 (anti-bot challenge) instead of search results. "
+                "Set SEARXNG_URL or BRAVE_API_KEY for reliable open-web search, or use --site github / --site wikipedia."
+            )
 
-        for idx, item in enumerate(parser.results, start=1):
+        return self._build_results_doc(
+            url=url,
+            query=query,
+            results=parser.results,
+            status=resp.status,
+            warnings=warnings,
+            empty_message=(
+                "_DuckDuckGo returned an anti-bot challenge (HTTP 202). "
+                "Set `SEARXNG_URL` or `BRAVE_API_KEY`, or search with `--site github` / `--site wikipedia`._"
+                if resp.status == 202
+                else "_No search results found._"
+            ),
+        )
+
+    def _resolve_searxng(
+        self, url: str, query: str, searxng_url: str, http_client: HttpClient
+    ) -> IMDFDocument:
+        endpoint = (
+            f"{searxng_url.rstrip('/')}/search?"
+            f"q={urllib.parse.quote_plus(query)}&format=json"
+        )
+        resp = http_client.get(endpoint, headers={"Accept": "application/json"})
+        if resp.status >= 400:
+            raise HarnessError(
+                f"SearXNG returned HTTP {resp.status}.",
+                status=resp.status,
+                rate_limited=resp.status in {403, 429},
+            )
+        try:
+            data = resp.json()
+        except Exception as exc:
+            raise HarnessError(f"Invalid JSON from SearXNG: {exc}") from exc
+
+        results: List[Dict[str, str]] = []
+        for item in (data.get("results") or [])[:15]:
+            target = str(item.get("url") or "").strip()
+            title = sanitize_inline_label(str(item.get("title") or target))
+            snippet = sanitize_inline_label(str(item.get("content") or ""), max_len=280)
+            if target:
+                results.append({"title": title, "url": target, "snippet": snippet})
+
+        return self._build_results_doc(
+            url=url,
+            query=query,
+            results=results,
+            status=resp.status,
+            provider_label="SearXNG",
+        )
+
+    def _resolve_brave(
+        self, url: str, query: str, api_key: str, http_client: HttpClient
+    ) -> IMDFDocument:
+        endpoint = (
+            f"https://api.search.brave.com/res/v1/web/search?"
+            f"q={urllib.parse.quote_plus(query)}&count=15"
+        )
+        resp = http_client.get(
+            endpoint,
+            headers={
+                "Accept": "application/json",
+                "X-Subscription-Token": api_key,
+            },
+        )
+        if resp.status >= 400:
+            raise HarnessError(
+                f"Brave Search API returned HTTP {resp.status}.",
+                status=resp.status,
+                rate_limited=resp.status in {403, 429},
+            )
+        try:
+            data = resp.json()
+        except Exception as exc:
+            raise HarnessError(f"Invalid JSON from Brave Search API: {exc}") from exc
+
+        web_items = ((data.get("web") or {}).get("results")) or []
+        results: List[Dict[str, str]] = []
+        for item in web_items[:15]:
+            target = str(item.get("url") or "").strip()
+            title = sanitize_inline_label(str(item.get("title") or target))
+            snippet = sanitize_inline_label(str(item.get("description") or ""), max_len=280)
+            if target:
+                results.append({"title": title, "url": target, "snippet": snippet})
+
+        return self._build_results_doc(
+            url=url,
+            query=query,
+            results=results,
+            status=resp.status,
+            provider_label="Brave Search",
+        )
+
+    def _build_results_doc(
+        self,
+        *,
+        url: str,
+        query: str,
+        results: List[Dict[str, str]],
+        status: int,
+        warnings: Optional[List[str]] = None,
+        provider_label: str = "",
+        empty_message: str = "_No search results found._",
+    ) -> IMDFDocument:
+        actions: List[Action] = []
+        heading = (
+            f"# Search Results ({provider_label}): `{query}`"
+            if provider_label
+            else f"# Search Results: `{query}`"
+        )
+        lines = [heading, ""]
+
+        for idx, item in enumerate(results, start=1):
             aid = f"@a{idx}"
             actions.append(Action(id=aid, label=item["title"], url=item["url"]))
             lines.append(f"{idx}. [{item['title']}]({aid})")
@@ -153,16 +276,17 @@ class SearchHarness(SiteHarness):
             if item["snippet"]:
                 lines.append(f"   {item['snippet']}")
 
-        if not parser.results:
-            lines.append("_No search results found._")
+        if not results:
+            lines.append(empty_message)
 
         return IMDFDocument(
             url=url,
             title=f"Search: {query}",
             tier=ResolutionTier.HARNESS.value,
             harness=self.name,
-            status=resp.status,
+            status=status,
             body="\n".join(lines),
             actions=actions,
             forms=[self._search_form(default_q=query)],
+            warnings=list(warnings or []),
         )
